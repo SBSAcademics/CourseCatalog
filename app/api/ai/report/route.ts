@@ -1,7 +1,13 @@
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getStudentProfile } from "@/lib/data";
 import { createClient as createServerClient } from "@/lib/supabase-server";
+import { buildStudentReportInput } from "@/lib/student-metrics";
+
+const requestSchema = z.object({
+  studentId: z.string().uuid()
+});
 
 const reportSchema = {
   name: "student_progress_report",
@@ -38,19 +44,24 @@ export async function POST(request: Request) {
   const user = await requireAuthenticatedUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { studentId } = await request.json();
-  if (!studentId) return NextResponse.json({ error: "studentId required" }, { status: 400 });
+  const requestBody = await request.json();
+  const parsedRequest = requestSchema.safeParse(requestBody);
+  if (!parsedRequest.success) {
+    return NextResponse.json({ error: parsedRequest.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+  }
 
-  const profile = await getStudentProfile(studentId);
+  const profile = await getStudentProfile(parsedRequest.data.studentId);
   if (!profile) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const reportInput = buildStudentReportInput(profile);
 
   if (!process.env.OPENAI_API_KEY) {
     return NextResponse.json({
-      executiveSummary: `${profile.first_name} is currently monitored with ${profile.grades.length} graded tasks and ${profile.attendance.length} attendance records.`,
-      strengths: ["Regular course participation", "Staff has recent notes and milestones tracked"],
-      concerns: ["Connect OpenAI API key for AI-authored narrative"],
-      recommendations: ["Set OPENAI_API_KEY in environment", "Regenerate report after key is set"],
-      familyNarrative: `${profile.first_name} is making progress and the school team is tracking supports closely.`
+      executiveSummary: `${reportInput.student.name} is currently averaging ${reportInput.academics.averageGrade}% with ${reportInput.academics.missingAssignments} missing assignment(s).`,
+      strengths: ["Recent coursework data is available", "Attendance and support notes are being tracked"],
+      concerns: ["OpenAI API key is not configured for generated narrative"],
+      recommendations: ["Set OPENAI_API_KEY in environment", "Regenerate report after key is configured"],
+      familyNarrative: `${reportInput.student.name} is making progress, and the school team is monitoring both academics and attendance to support continued growth.`
     });
   }
 
@@ -62,11 +73,11 @@ export async function POST(request: Request) {
       {
         role: "system",
         content:
-          "You are an educational data analyst. Produce concise, actionable progress reports for school administrators and families."
+          "You are an educational data analyst. Produce concise, actionable progress reports for school administrators and families. Use evidence from provided metrics only."
       },
       {
         role: "user",
-        content: `Generate a structured student progress report with this data: ${JSON.stringify(profile)}`
+        content: `Generate a structured student progress report with this summarized data: ${JSON.stringify(reportInput)}`
       }
     ],
     text: {

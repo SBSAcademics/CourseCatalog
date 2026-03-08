@@ -20,6 +20,7 @@ export default function UploadPage() {
   const [result, setResult] = useState<ParsedResult | null>(null);
   const [importState, setImportState] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<ImportResponse | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
 
   const onFile = (file: File) => {
     Papa.parse<Record<string, string>>(file, {
@@ -37,24 +38,31 @@ export default function UploadPage() {
 
   const submitImport = async () => {
     if (!result?.rows.length) return;
+    setIsImporting(true);
     setImportState("Importing...");
     setImportResult(null);
 
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rows: result.rows })
-    });
+    try {
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: result.rows })
+      });
 
-    const data = (await res.json()) as ImportResponse;
-    setImportResult(data);
+      const data = (await res.json()) as ImportResponse;
+      setImportResult(data);
 
-    if (!res.ok) {
-      setImportState(`Import failed: ${data.error ?? "Unknown error"}`);
-      return;
+      if (!res.ok) {
+        setImportState(`Import failed: ${data.error ?? "Unknown error"}`);
+        return;
+      }
+
+      setImportState(`Imported ${data.imported} row(s). Failed ${data.failed} row(s).`);
+    } catch {
+      setImportState("Import failed: network or server error");
+    } finally {
+      setIsImporting(false);
     }
-
-    setImportState(`Imported ${data.imported} row(s). Failed ${data.failed} row(s).`);
   };
 
   return (
@@ -85,9 +93,10 @@ export default function UploadPage() {
             <p className="text-sm text-emerald-300">Parsed {result.rows.length} rows successfully.</p>
             <button
               onClick={submitImport}
-              className="rounded bg-brand px-4 py-2 text-sm font-semibold text-slate-900"
+              className="rounded bg-brand px-4 py-2 text-sm font-semibold text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={isImporting}
             >
-              Validate & Import
+              {isImporting ? "Importing..." : "Validate & Import"}
             </button>
           </div>
         ) : null}
