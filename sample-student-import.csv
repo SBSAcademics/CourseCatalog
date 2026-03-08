@@ -1,0 +1,2 @@
+first_name,last_name,email,grade_level,advisor,risk_level,course_name,teacher,term,percent_complete,assignment,score,possible_score,status,due_date,attendance_date,attendance_status,note_category,note_content,milestone_title,milestone_date,milestone_status
+Avery,Nguyen,avery.nguyen@school.org,9,M. Patel,medium,Algebra I,T. Miller,2026-Q2,76,Functions Checkpoint,17,20,submitted,2026-02-22,2026-02-22,present,Academic,Improved on latest quiz,Mastered function notation,2026-02-22,achieved
